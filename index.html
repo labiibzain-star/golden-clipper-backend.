@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden Clipper AI Pro</title>
+<style>
+body{background:#101522;color:white;font-family:Arial;margin:0}
+header{text-align:center;padding:20px;background:#1c2638}
+h1{color:#f5c542}
+main{max-width:600px;margin:auto;padding:16px}
+.box{background:#202c40;padding:16px;border-radius:12px;margin-bottom:16px}
+input,select,button{width:100%;padding:13px;margin:10px 0;box-sizing:border-box}
+video{width:100%;background:black}
+button{background:#f5c542;border:0;font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+<h1>GOLDEN CLIPPER AI PRO</h1>
+<p>Automatic Video Splitter</p>
+</header>
+<main>
+<div class="box">
+<h3>1. Pilih Video</h3>
+<input type="file" id="file" accept="video/*">
+<video id="video" controls playsinline></video>
+</div>
+<div class="box">
+<h3>2. Durasi Potongan</h3>
+<select id="duration">
+<option value="30">30 Detik</option>
+<option value="60">1 Menit</option>
+<option value="120">2 Menit</option>
+<option value="180">3 Menit</option>
+<option value="300">5 Menit</option>
+</select>
+<button id="start" disabled>MULAI POTONG VIDEO</button>
+<p id="status">Menunggu video...</p>
+<div id="results"></div>
+</div>
+</main><script>
+const fileInput = document.getElementById("file");
+const video = document.getElementById("video");
+const start = document.getElementById("start");
+const status = document.getElementById("status");
+const results = document.getElementById("results");
+const duration = document.getElementById("duration");
+
+let videoURL = null;
+
+fileInput.addEventListener("change", function () {
+  const file = this.files[0];
+  if (!file) return;
+
+  if (videoURL) URL.revokeObjectURL(videoURL);
+
+  videoURL = URL.createObjectURL(file);
+  video.src = videoURL;
+  start.disabled = false;
+  status.textContent = "Video berhasil dipilih.";
+  results.innerHTML = "";
+});
+
+function getMimeType() {
+  const types = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm"
+  ];
+
+  return types.find(type => MediaRecorder.isTypeSupported(type));
+}
+
+function recordPart(stream, mimeType, seconds) {
+  return new Promise((resolve, reject) => {
+    const recorder = new MediaRecorder(stream, {
+      mimeType: mimeType
+    });
+
+    const chunks = [];
+
+    recorder.ondataavailable = event => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+
+    recorder.onerror = () => reject(new Error("Perekaman gagal."));
+
+    recorder.onstop = () => {
+      resolve(new Blob(chunks, { type: mimeType }));
+    };
+
+    recorder.start();
+
+    setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, seconds * 1000);
+  });start.addEventListener("click", async () => {
+  if (busy) return;
+
+  if (!video.captureStream) {
+    alert("Browser tidak mendukung fitur ini. Gunakan Chrome terbaru.");
+    return;
+  }
+
+  const mimeType = getMimeType();
+
+  if (!mimeType) {
+    alert("Format WebM tidak didukung browser.");
+    return;
+  }
+
+  busy = true;
+  start.disabled = true;
+  results.innerHTML = "";
+  progress.value = 0;
+
+  try {
+    video.pause();
+    video.currentTime = 0;
+
+    await new Promise((resolve, reject) => {
+      if (video.readyState >= 2) return resolve();
+      video.onloadeddata = resolve;
+      video.onerror = () => reject(new Error("Video gagal dibuka."));
+    });
+
+    const total = video.duration;
+    const segment = Number(duration.value);
+    const stream = video.captureStream();
+
+    await video.play();
+
+    let index = 1;
+
+    while (!video.ended && video.currentTime < total) {
+      const seconds = Math.min(segment, total - video.currentTime);
+
+      if (seconds <= 0) break;
+
+      status.textContent = "Memproses bagian " + index + "...";
+
+      const blob = await recordPart(stream, mimeType, seconds);
+
+      if (blob.size > 0) {
+        const url = URL.createObjectURL(blob);
+        const item = document.createElement("div");
+        item.className = "result";
+
+        const title = document.createElement("p");
+        title.textContent = "Video bagian " + index;
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "Golden-Clipper-Part-" + index + ".webm";
+        link.textContent = "UNDUH BAGIAN " + index;
+
+        item.appendChild(title);
+        item.appendChild(link);
+        results.appendChild(item);
+      }
+
+      index++;
+      progress.value = Math.min(100, video.currentTime / total * 100);
+    }
+
+    stream.getTracks().forEach(track => track.stop());
+    video.pause();
+
+    progress.value = 100;
+    status.textContent = "Selesai memotong video.";
+
+  } catch (error) {
+    status.textContent = "Gagal: " + error.message;
+  } finally {
+    busy = false;
+    start.disabled = false;
+  }
+});
+
+</script>
+</body>
+</html>
+}
+                                           </script>
